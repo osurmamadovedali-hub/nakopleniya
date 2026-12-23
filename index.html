@@ -1,0 +1,1047 @@
+<!DOCTYPE html>
+<html lang="ru" class="light">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Трекер накоплений — Финтех-приложение</title>
+    <!-- Подключение шрифта Inter -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Chart.js для визуализации графиков -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <!-- Иконки Font Awesome -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                    },
+                    colors: {
+                        emerald: {
+                            50: '#ecfdf5',
+                            100: '#d1fae5',
+                            500: '#10b981',
+                            600: '#059669',
+                            700: '#047857',
+                        },
+                        brand: {
+                            blue: '#2563eb',
+                            emerald: '#10b981',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        /* Плавные переходы для тем и прогресс-баров */
+        body {
+            transition: background-color 0.25s ease, color 0.25s ease;
+        }
+        .progress-bar-fill {
+            transition: width 0.8s cubic-bezier(0.22, 1, 0.36, 1);
+        }
+        /* Кастомный скроллбар */
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: transparent;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: rgba(156, 163, 175, 0.5);
+            border-radius: 9999px;
+        }
+        .modal-backdrop {
+            backdrop-filter: blur(4px);
+        }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100 min-h-screen antialiased">
+
+    <!-- Уведомление (Toast) -->
+    <div id="toast" class="fixed bottom-5 right-5 z-50 transform translate-y-20 opacity-0 transition-all duration-300 pointer-events-none">
+        <div class="bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 px-5 py-3 rounded-2xl shadow-xl flex items-center gap-3 font-medium text-sm">
+            <i id="toast-icon" class="fa-solid fa-circle-check text-emerald-400 dark:text-emerald-600 text-lg"></i>
+            <span id="toast-message">Действие выполнено</span>
+        </div>
+    </div>
+
+    <!-- Шапка приложения -->
+    <header class="sticky top-0 z-30 bg-white/80 dark:bg-slate-900/80 backdrop-blur-md border-b border-slate-200 dark:border-slate-800">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
+            <div class="flex items-center gap-3">
+                <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-emerald-500 to-blue-600 flex items-center justify-center text-white shadow-md shadow-emerald-500/20">
+                    <i class="fa-solid fa-piggy-bank text-lg"></i>
+                </div>
+                <div>
+                    <h1 class="font-bold text-lg sm:text-xl tracking-tight leading-none">Трекер накоплений</h1>
+                    <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5 hidden sm:block">Умное управление финансовыми целями</p>
+                </div>
+            </div>
+
+            <div class="flex items-center gap-2 sm:gap-3">
+                <!-- Кнопка экспорта CSV -->
+                <button onclick="exportToCSV()" title="Экспорт в CSV" class="flex items-center gap-2 px-3 py-2 rounded-xl text-sm font-medium bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition">
+                    <i class="fa-solid fa-file-csv text-emerald-600 dark:text-emerald-400"></i>
+                    <span class="hidden md:inline">Экспорт CSV</span>
+                </button>
+
+                <!-- Переключатель темы -->
+                <button onclick="toggleTheme()" id="theme-toggle" title="Переключить тему" class="w-10 h-10 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 flex items-center justify-center text-slate-700 dark:text-slate-200 transition">
+                    <i class="fa-solid fa-moon dark:hidden"></i>
+                    <i class="fa-solid fa-sun hidden dark:block text-amber-400"></i>
+                </button>
+
+                <!-- Кнопка создания новой цели -->
+                <button onclick="openGoalModal()" class="flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-semibold bg-gradient-to-r from-emerald-500 to-blue-600 hover:from-emerald-600 hover:to-blue-700 text-white shadow-md shadow-blue-500/20 transition active:scale-95">
+                    <i class="fa-solid fa-plus"></i>
+                    <span class="hidden sm:inline">Новая цель</span>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- Основной контент -->
+    <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-6 sm:space-y-8">
+
+        <!-- Дашборд: Общая сводка -->
+        <section class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <!-- Всего накоплено -->
+            <div class="bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-200 dark:border-slate-800 shadow-sm">
+                <div class="flex items-center justify-between text-slate-500 dark:text-slate-400 text-sm mb-2">
+                    <span>Всего накоплено</span>
+                    <span class="w-8 h-8 rounded-lg bg-emerald-50 dark:bg-emerald-950/50 text-emerald-600 dark:text-emerald-400 flex items-center justify-center">
+                        <i class="fa-solid fa-wallet"></i>
+                    </span>
+                </div>
+                <div id="summary-saved" class="text-2xl sm:text-3xl font-extrabold tracking-tight text-slate-900 dark:text-white">0 ₽</div>
+                <p id="summary-goals-count" class="text-xs text-slate-500 dark:text-slate-400 mt-1">Активных целей: 0</p>
+            </div>
+
+            <!-- Общая целевая сумма -->
+            <div class="bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-200 dark:border-slate-800 shadow-sm">
+                <div class="flex items-center justify-between text-slate-500 dark:text-slate-400 text-sm mb-2">
+                    <span>Общая цель</span>
+                    <span class="w-8 h-8 rounded-lg bg-blue-50 dark:bg-blue-950/50 text-blue-600 dark:text-blue-400 flex items-center justify-center">
+                        <i class="fa-solid fa-bullseye"></i>
+                    </span>
+                </div>
+                <div id="summary-target" class="text-2xl sm:text-3xl font-extrabold tracking-tight text-slate-900 dark:text-white">0 ₽</div>
+                <p id="summary-remaining" class="text-xs text-slate-500 dark:text-slate-400 mt-1">Осталось: 0 ₽</p>
+            </div>
+
+            <!-- Общий прогресс -->
+            <div class="bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-200 dark:border-slate-800 shadow-sm sm:col-span-2 flex flex-col justify-between">
+                <div class="flex items-center justify-between mb-2">
+                    <span class="text-slate-500 dark:text-slate-400 text-sm">Общий прогресс</span>
+                    <span id="summary-percent" class="text-lg font-extrabold text-emerald-600 dark:text-emerald-400">0%</span>
+                </div>
+                <div class="w-full h-4 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
+                    <div id="summary-progress-bar" class="progress-bar-fill h-full bg-gradient-to-r from-emerald-500 to-blue-500 rounded-full" style="width: 0%"></div>
+                </div>
+                <div class="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400 mt-2">
+                    <span>0%</span>
+                    <span>Путь к финансовым целям</span>
+                    <span>100%</span>
+                </div>
+            </div>
+        </section>
+
+        <!-- Секция: Цели и Аналитика -->
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-6 sm:gap-8">
+            
+            <!-- Левая колонка: Список целей (занимает 2/3 на десктопе) -->
+            <section class="lg:col-span-2 space-y-4">
+                <div class="flex items-center justify-between">
+                    <h2 class="text-xl font-bold tracking-tight flex items-center gap-2">
+                        <span>Мои цели</span>
+                        <span id="goals-badge" class="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300">0</span>
+                    </h2>
+                    <button onclick="openGoalModal()" class="text-sm font-semibold text-blue-600 dark:text-blue-400 hover:underline flex items-center gap-1">
+                        <i class="fa-solid fa-plus text-xs"></i> Добавить
+                    </button>
+                </div>
+
+                <!-- Контейнер для карточек целей -->
+                <div id="goals-container" class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <!-- Карточки рендерятся через JS -->
+                </div>
+
+                <!-- Пустое состояние -->
+                <div id="empty-goals" class="hidden bg-white dark:bg-slate-900 rounded-2xl p-10 border border-dashed border-slate-300 dark:border-slate-700 text-center">
+                    <div class="w-16 h-16 mx-auto rounded-full bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-slate-400 mb-4 text-2xl">
+                        <i class="fa-solid fa-seedling"></i>
+                    </div>
+                    <h3 class="text-lg font-bold mb-1">У вас пока нет целей</h3>
+                    <p class="text-sm text-slate-500 dark:text-slate-400 mb-5">Создайте свою первую финансовую цель, чтобы начать копить системно.</p>
+                    <button onclick="openGoalModal()" class="px-5 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white font-semibold text-sm transition">
+                        Создать цель
+                    </button>
+                </div>
+            </section>
+
+            <!-- Правая колонка: График и Калькулятор (1/3 на десктопе) -->
+            <aside class="space-y-6">
+                
+                <!-- Карточка с графиком -->
+                <div class="bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-200 dark:border-slate-800 shadow-sm">
+                    <div class="flex items-center justify-between mb-4">
+                        <h3 class="font-bold text-base">Распределение накоплений</h3>
+                        <span class="text-xs text-slate-500 dark:text-slate-400">Chart.js</span>
+                    </div>
+                    <div class="relative h-56 flex items-center justify-center">
+                        <canvas id="savingsChart"></canvas>
+                        <div id="chart-empty" class="hidden absolute inset-0 flex flex-col items-center justify-center text-slate-400 text-sm">
+                            <i class="fa-solid fa-chart-pie text-3xl mb-2 opacity-50"></i>
+                            <span>Нет данных для графика</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Калькулятор накоплений -->
+                <div class="bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-200 dark:border-slate-800 shadow-sm">
+                    <div class="flex items-center gap-2.5 mb-4">
+                        <div class="w-8 h-8 rounded-lg bg-indigo-50 dark:bg-indigo-950/50 text-indigo-600 dark:text-indigo-400 flex items-center justify-center">
+                            <i class="fa-solid fa-calculator"></i>
+                        </div>
+                        <h3 class="font-bold text-base">Калькулятор накоплений</h3>
+                    </div>
+
+                    <div class="space-y-3 text-sm">
+                        <div>
+                            <label class="block text-xs font-medium text-slate-500 dark:text-slate-400 mb-1">Сумма цели</label>
+                            <input type="number" id="calc-target" value="150000" min="1" oninput="calculateSavings()" class="w-full px-3.5 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500 font-medium">
+                        </div>
+                        <div class="grid grid-cols-2 gap-3">
+                            <div>
+                                <label class="block text-xs font-medium text-slate-500 dark:text-slate-400 mb-1">Уже есть</label>
+                                <input type="number" id="calc-current" value="20000" min="0" oninput="calculateSavings()" class="w-full px-3.5 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500 font-medium">
+                            </div>
+                            <div>
+                                <label class="block text-xs font-medium text-slate-500 dark:text-slate-400 mb-1">Срок (дата)</label>
+                                <input type="date" id="calc-date" oninput="calculateSavings()" class="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500 font-medium text-xs">
+                            </div>
+                        </div>
+
+                        <!-- Результаты расчета -->
+                        <div class="mt-4 pt-4 border-t border-slate-100 dark:border-slate-800 grid grid-cols-3 gap-2 text-center">
+                            <div class="bg-slate-50 dark:bg-slate-800/70 rounded-xl p-2.5">
+                                <div class="text-[11px] text-slate-500 dark:text-slate-400">В день</div>
+                                <div id="calc-daily" class="font-bold text-sm text-emerald-600 dark:text-emerald-400 mt-0.5">—</div>
+                            </div>
+                            <div class="bg-slate-50 dark:bg-slate-800/70 rounded-xl p-2.5">
+                                <div class="text-[11px] text-slate-500 dark:text-slate-400">В неделю</div>
+                                <div id="calc-weekly" class="font-bold text-sm text-blue-600 dark:text-blue-400 mt-0.5">—</div>
+                            </div>
+                            <div class="bg-slate-50 dark:bg-slate-800/70 rounded-xl p-2.5">
+                                <div class="text-[11px] text-slate-500 dark:text-slate-400">В месяц</div>
+                                <div id="calc-monthly" class="font-bold text-sm text-indigo-600 dark:text-indigo-400 mt-0.5">—</div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+            </aside>
+        </div>
+
+        <!-- Секция: История транзакций -->
+        <section class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
+            <div class="p-5 border-b border-slate-100 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3">
+                <div>
+                    <h2 class="text-lg font-bold tracking-tight">История операций</h2>
+                    <p class="text-xs text-slate-500 dark:text-slate-400">Все пополнения и снятия по вашим целям</p>
+                </div>
+                <select id="tx-filter-goal" onchange="renderTransactions()" class="px-3.5 py-2 rounded-xl text-sm bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500">
+                    <option value="all">Все цели</option>
+                </select>
+            </div>
+            
+            <div class="overflow-x-auto">
+                <table class="w-full text-left border-collapse">
+                    <thead>
+                        <tr class="text-xs uppercase tracking-wider text-slate-500 dark:text-slate-400 bg-slate-50/70 dark:bg-slate-800/40 border-b border-slate-100 dark:border-slate-800">
+                            <th class="px-5 py-3 font-semibold">Дата</th>
+                            <th class="px-5 py-3 font-semibold">Цель</th>
+                            <th class="px-5 py-3 font-semibold">Комментарий</th>
+                            <th class="px-5 py-3 font-semibold text-right">Сумма</th>
+                        </tr>
+                    </thead>
+                    <tbody id="transactions-body" class="divide-y divide-slate-100 dark:divide-slate-800 text-sm">
+                        <!-- Транзакции рендерятся через JS -->
+                    </tbody>
+                </table>
+                <div id="empty-tx" class="hidden py-10 text-center text-slate-400 text-sm">
+                    Операций пока нет. Пополните любую цель, чтобы увидеть историю.
+                </div>
+            </div>
+        </section>
+
+    </main>
+
+    <!-- Модальное окно: Создание / Редактирование цели -->
+    <div id="goal-modal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-slate-900/60 modal-backdrop">
+        <div class="bg-white dark:bg-slate-900 rounded-2xl max-w-md w-full p-6 shadow-2xl border border-slate-200 dark:border-slate-800 transform transition-all">
+            <div class="flex items-center justify-between mb-5">
+                <h3 id="goal-modal-title" class="text-xl font-bold">Новая цель</h3>
+                <button onclick="closeGoalModal()" class="w-8 h-8 rounded-full hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-center text-slate-500">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+            
+            <form id="goal-form" onsubmit="handleGoalSubmit(event)" class="space-y-4">
+                <input type="hidden" id="goal-id">
+                
+                <div>
+                    <label class="block text-sm font-medium mb-1">Название цели</label>
+                    <input type="text" id="goal-name" required placeholder="Например: Новый ноутбук" class="w-full px-4 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500">
+                </div>
+
+                <div class="grid grid-cols-3 gap-3">
+                    <div class="col-span-2">
+                        <label class="block text-sm font-medium mb-1">Целевая сумма</label>
+                        <input type="number" id="goal-target" required min="1" step="any" placeholder="100000" class="w-full px-4 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500">
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium mb-1">Валюта</label>
+                        <select id="goal-currency" class="w-full px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500 font-semibold">
+                            <option value="₽">₽ RUB</option>
+                            <option value="€">€ EUR</option>
+                            <option value="$">$ USD</option>
+                            <option value="₸">₸ KZT</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-sm font-medium mb-1">Уже накоплено</label>
+                        <input type="number" id="goal-current" min="0" step="any" value="0" class="w-full px-4 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500">
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium mb-1">Срок (дата)</label>
+                        <input type="date" id="goal-deadline" required class="w-full px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500 text-sm">
+                    </div>
+                </div>
+
+                <div class="pt-3 flex items-center justify-end gap-3">
+                    <button type="button" onclick="closeGoalModal()" class="px-4 py-2.5 rounded-xl text-sm font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition">
+                        Отмена
+                    </button>
+                    <button type="submit" class="px-5 py-2.5 rounded-xl text-sm font-semibold bg-gradient-to-r from-emerald-500 to-blue-600 hover:from-emerald-600 hover:to-blue-700 text-white shadow-md transition">
+                        Сохранить
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Модальное окно: Пополнение / Снятие -->
+    <div id="tx-modal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-slate-900/60 modal-backdrop">
+        <div class="bg-white dark:bg-slate-900 rounded-2xl max-w-sm w-full p-6 shadow-2xl border border-slate-200 dark:border-slate-800">
+            <div class="flex items-center justify-between mb-4">
+                <h3 id="tx-modal-title" class="text-lg font-bold">Операция</h3>
+                <button onclick="closeTxModal()" class="w-8 h-8 rounded-full hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-center text-slate-500">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+            <p id="tx-goal-subtitle" class="text-sm text-slate-500 dark:text-slate-400 mb-4"></p>
+
+            <form id="tx-form" onsubmit="handleTxSubmit(event)" class="space-y-4">
+                <input type="hidden" id="tx-goal-id">
+                <input type="hidden" id="tx-type" value="deposit">
+
+                <!-- Переключатель типа операции -->
+                <div class="grid grid-cols-2 gap-2 p-1 bg-slate-100 dark:bg-slate-800 rounded-xl">
+                    <button type="button" id="btn-type-deposit" onclick="setTxType('deposit')" class="py-2 rounded-lg text-sm font-semibold transition bg-white dark:bg-slate-700 text-emerald-600 dark:text-emerald-400 shadow-sm">
+                        <i class="fa-solid fa-plus mr-1"></i> Пополнить
+                    </button>
+                    <button type="button" id="btn-type-withdraw" onclick="setTxType('withdraw')" class="py-2 rounded-lg text-sm font-semibold transition text-slate-500 dark:text-slate-400">
+                        <i class="fa-solid fa-minus mr-1"></i> Снять
+                    </button>
+                </div>
+
+                <div>
+                    <label class="block text-sm font-medium mb-1">Сумма</label>
+                    <input type="number" id="tx-amount" required min="1" step="any" placeholder="5000" class="w-full px-4 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500 text-lg font-bold">
+                </div>
+
+                <div>
+                    <label class="block text-sm font-medium mb-1">Комментарий (необязательно)</label>
+                    <input type="text" id="tx-comment" placeholder="Например: С зарплаты" class="w-full px-4 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500 text-sm">
+                </div>
+
+                <div class="pt-2 flex items-center justify-end gap-2">
+                    <button type="button" onclick="closeTxModal()" class="px-4 py-2.5 rounded-xl text-sm font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition">
+                        Отмена
+                    </button>
+                    <button type="submit" id="tx-submit-btn" class="px-5 py-2.5 rounded-xl text-sm font-semibold bg-emerald-500 hover:bg-emerald-600 text-white shadow-md transition">
+                        Подтвердить
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Модальное окно подтверждения удаления (без confirm()) -->
+    <div id="delete-modal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-slate-900/60 modal-backdrop">
+        <div class="bg-white dark:bg-slate-900 rounded-2xl max-w-sm w-full p-6 shadow-2xl border border-slate-200 dark:border-slate-800 text-center">
+            <div class="w-12 h-12 rounded-full bg-rose-100 dark:bg-rose-950/60 text-rose-600 dark:text-rose-400 flex items-center justify-center mx-auto mb-3 text-xl">
+                <i class="fa-solid fa-trash-can"></i>
+            </div>
+            <h3 class="text-lg font-bold mb-1">Удалить цель?</h3>
+            <p id="delete-goal-name" class="text-sm text-slate-500 dark:text-slate-400 mb-5">Это действие удалит цель и связанную историю операций.</p>
+            <div class="flex items-center justify-center gap-3">
+                <button onclick="closeDeleteModal()" class="px-4 py-2.5 rounded-xl text-sm font-semibold bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 transition">
+                    Отмена
+                </button>
+                <button id="confirm-delete-btn" class="px-5 py-2.5 rounded-xl text-sm font-semibold bg-rose-600 hover:bg-rose-700 text-white transition">
+                    Удалить
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Ключи для localStorage
+        const STORAGE_KEY_GOALS = 'savings_tracker_goals_v1';
+        const STORAGE_KEY_TX = 'savings_tracker_tx_v1';
+        const STORAGE_KEY_THEME = 'savings_tracker_theme_v1';
+
+        // Состояние приложения
+        let goals = [];
+        let transactions = [];
+        let chartInstance = null;
+        let goalIdToDelete = null;
+
+        // Цвета для графика
+        const CHART_COLORS = [
+            '#10b981', '#2563eb', '#6366f1', '#f59e0b', '#ec4899', '#14b8a6', '#8b5cf6', '#f43f5e'
+        ];
+
+        // Инициализация приложения
+        function init() {
+            initTheme();
+            loadData();
+            setDefaultCalculatorDate();
+            renderAll();
+        }
+
+        // Управление темой
+        function initTheme() {
+            const savedTheme = localStorage.getItem(STORAGE_KEY_THEME);
+            if (savedTheme === 'dark' || (!savedTheme && window.matchMedia('(prefers-color-scheme: dark)').matches)) {
+                document.documentElement.classList.add('dark');
+            } else {
+                document.documentElement.classList.remove('dark');
+            }
+        }
+
+        function toggleTheme() {
+            const isDark = document.documentElement.classList.toggle('dark');
+            localStorage.setItem(STORAGE_KEY_THEME, isDark ? 'dark' : 'light');
+            renderChart(); // Перерисовка графика под цвет темы
+        }
+
+        // Загрузка данных или создание демо-целей при первом запуске
+        function loadData() {
+            const storedGoals = localStorage.getItem(STORAGE_KEY_GOALS);
+            const storedTx = localStorage.getItem(STORAGE_KEY_TX);
+
+            if (storedGoals) {
+                goals = JSON.parse(storedGoals);
+                transactions = storedTx ? JSON.parse(storedTx) : [];
+            } else {
+                // Демонстрационные цели при первом запуске
+                const nextYear = new Date();
+                nextYear.setMonth(nextYear.getMonth() + 6);
+                const nextAutumn = new Date();
+                nextAutumn.setMonth(nextAutumn.getMonth() + 4);
+
+                goals = [
+                    {
+                        id: 'demo-1',
+                        name: 'Подушка безопасности',
+                        target: 300000,
+                        current: 125000,
+                        currency: '₽',
+                        deadline: nextYear.toISOString().split('T')[0],
+                        createdAt: new Date().toISOString()
+                    },
+                    {
+                        id: 'demo-2',
+                        name: 'Отпуск у моря',
+                        target: 1800,
+                        current: 750,
+                        currency: '€',
+                        deadline: nextAutumn.toISOString().split('T')[0],
+                        createdAt: new Date().toISOString()
+                    }
+                ];
+
+                transactions = [
+                    {
+                        id: 'tx-demo-1',
+                        goalId: 'demo-1',
+                        goalName: 'Подушка безопасности',
+                        type: 'deposit',
+                        amount: 50000,
+                        currency: '₽',
+                        comment: 'Стартовый взнос',
+                        date: new Date(Date.now() - 86400000 * 10).toISOString()
+                    },
+                    {
+                        id: 'tx-demo-2',
+                        goalId: 'demo-1',
+                        goalName: 'Подушка безопасности',
+                        type: 'deposit',
+                        amount: 75000,
+                        currency: '₽',
+                        comment: 'Пополнение с зарплаты',
+                        date: new Date(Date.now() - 86400000 * 3).toISOString()
+                    },
+                    {
+                        id: 'tx-demo-3',
+                        goalId: 'demo-2',
+                        goalName: 'Отпуск у моря',
+                        type: 'deposit',
+                        amount: 750,
+                        currency: '€',
+                        comment: 'Премия за проект',
+                        date: new Date(Date.now() - 86400000 * 1).toISOString()
+                    }
+                ];
+                saveData();
+            }
+        }
+
+        function saveData() {
+            localStorage.setItem(STORAGE_KEY_GOALS, JSON.stringify(goals));
+            localStorage.setItem(STORAGE_KEY_TX, JSON.stringify(transactions));
+        }
+
+        // Форматирование валюты
+        function formatMoney(amount, currency = '₽') {
+            return new Intl.NumberFormat('ru-RU', {
+                maximumFractionDigits: 2
+            }).format(amount) + ' ' + currency;
+        }
+
+        // Форматирование даты
+        function formatDate(dateStr) {
+            if (!dateStr) return '';
+            const d = new Date(dateStr);
+            return d.toLocaleDateString('ru-RU', { day: 'numeric', month: 'short', year: 'numeric' });
+        }
+
+        // Подсчет оставшихся дней
+        function getDaysRemaining(deadlineStr) {
+            const now = new Date();
+            now.setHours(0, 0, 0, 0);
+            const end = new Date(deadlineStr);
+            end.setHours(0, 0, 0, 0);
+            const diff = end - now;
+            return Math.ceil(diff / (1000 * 60 * 60 * 24));
+        }
+
+        // Полная перерисовка интерфейса
+        function renderAll() {
+            renderDashboard();
+            renderGoals();
+            renderTxFilterOptions();
+            renderTransactions();
+            renderChart();
+            calculateSavings();
+        }
+
+        // Отрисовка общей сводки (Дашборд)
+        function renderDashboard() {
+            let totalSaved = 0;
+            let totalTarget = 0;
+
+            // Для общей сводки суммируем значения (если валюты разные, показываем основную первую или ₽)
+            const mainCurrency = goals.length > 0 ? goals[0].currency : '₽';
+
+            goals.forEach(g => {
+                totalSaved += Number(g.current);
+                totalTarget += Number(g.target);
+            });
+
+            const remaining = Math.max(0, totalTarget - totalSaved);
+            const percent = totalTarget > 0 ? Math.min(100, Math.round((totalSaved / totalTarget) * 100)) : 0;
+
+            document.getElementById('summary-saved').textContent = formatMoney(totalSaved, mainCurrency);
+            document.getElementById('summary-target').textContent = formatMoney(totalTarget, mainCurrency);
+            document.getElementById('summary-remaining').textContent = `Осталось: ${formatMoney(remaining, mainCurrency)}`;
+            document.getElementById('summary-goals-count').textContent = `Активных целей: ${goals.length}`;
+            document.getElementById('summary-percent').textContent = `${percent}%`;
+            document.getElementById('summary-progress-bar').style.width = `${percent}%`;
+            document.getElementById('goals-badge').textContent = goals.length;
+        }
+
+        // Отрисовка карточек целей
+        function renderGoals() {
+            const container = document.getElementById('goals-container');
+            const emptyState = document.getElementById('empty-goals');
+
+            if (goals.length === 0) {
+                container.innerHTML = '';
+                emptyState.classList.remove('hidden');
+                return;
+            }
+
+            emptyState.classList.add('hidden');
+            container.innerHTML = goals.map(goal => {
+                const percent = goal.target > 0 ? Math.min(100, Math.round((goal.current / goal.target) * 100)) : 0;
+                const remaining = Math.max(0, goal.target - goal.current);
+                const daysLeft = getDaysRemaining(goal.deadline);
+                const isCompleted = goal.current >= goal.target;
+
+                let deadlineText = '';
+                if (isCompleted) {
+                    deadlineText = '<span class="text-emerald-600 dark:text-emerald-400 font-semibold"><i class="fa-solid fa-check-circle mr-1"></i>Цель достигнута!</span>';
+                } else if (daysLeft < 0) {
+                    deadlineText = `<span class="text-rose-500 font-medium">Срок истек (${Math.abs(daysLeft)} дн. назад)</span>`;
+                } else if (daysLeft === 0) {
+                    deadlineText = '<span class="text-amber-500 font-medium">Срок сегодня</span>';
+                } else {
+                    deadlineText = `<span>Осталось ${daysLeft} дн. (до ${formatDate(goal.deadline)})</span>`;
+                }
+
+                return `
+                <article class="bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-200 dark:border-slate-800 shadow-sm hover:shadow-md transition flex flex-col justify-between">
+                    <div>
+                        <div class="flex items-start justify-between gap-2 mb-3">
+                            <div>
+                                <h3 class="font-bold text-base sm:text-lg leading-tight">${escapeHtml(goal.name)}</h3>
+                                <p class="text-xs text-slate-500 dark:text-slate-400 mt-1">${deadlineText}</p>
+                            </div>
+                            <div class="flex items-center gap-1 shrink-0">
+                                <button onclick="openGoalModal('${goal.id}')" title="Редактировать" class="w-8 h-8 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400 hover:text-blue-500 flex items-center justify-center transition">
+                                    <i class="fa-solid fa-pen text-xs"></i>
+                                </button>
+                                <button onclick="promptDeleteGoal('${goal.id}')" title="Удалить" class="w-8 h-8 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400 hover:text-rose-500 flex items-center justify-center transition">
+                                    <i class="fa-solid fa-trash text-xs"></i>
+                                </button>
+                            </div>
+                        </div>
+
+                        <div class="flex items-baseline justify-between mb-2">
+                            <span class="text-xl font-extrabold text-slate-900 dark:text-white">${formatMoney(goal.current, goal.currency)}</span>
+                            <span class="text-xs font-medium text-slate-500 dark:text-slate-400">из ${formatMoney(goal.target, goal.currency)}</span>
+                        </div>
+
+                        <div class="w-full h-3 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden mb-1.5">
+                            <div class="progress-bar-fill h-full rounded-full ${isCompleted ? 'bg-emerald-500' : 'bg-gradient-to-r from-emerald-500 to-blue-500'}" style="width: ${percent}%"></div>
+                        </div>
+
+                        <div class="flex items-center justify-between text-xs mb-4">
+                            <span class="font-semibold ${isCompleted ? 'text-emerald-600 dark:text-emerald-400' : 'text-blue-600 dark:text-blue-400'}">${percent}%</span>
+                            <span class="text-slate-500 dark:text-slate-400">${isCompleted ? 'Готово!' : 'Осталось ' + formatMoney(remaining, goal.currency)}</span>
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-2 gap-2 pt-3 border-t border-slate-100 dark:border-slate-800">
+                        <button onclick="openTxModal('${goal.id}', 'deposit')" class="py-2 px-3 rounded-xl bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/50 dark:hover:bg-emerald-900/50 text-emerald-700 dark:text-emerald-400 text-xs sm:text-sm font-semibold transition flex items-center justify-center gap-1.5">
+                            <i class="fa-solid fa-plus"></i> Пополнить
+                        </button>
+                        <button onclick="openTxModal('${goal.id}', 'withdraw')" class="py-2 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 text-xs sm:text-sm font-semibold transition flex items-center justify-center gap-1.5">
+                            <i class="fa-solid fa-minus"></i> Снять
+                        </button>
+                    </div>
+                </article>
+                `;
+            }).join('');
+        }
+
+        // Отрисовка графика Chart.js
+        function renderChart() {
+            const ctx = document.getElementById('savingsChart').getContext('2d');
+            const emptyChart = document.getElementById('chart-empty');
+            const isDark = document.documentElement.classList.contains('dark');
+
+            const validGoals = goals.filter(g => g.current > 0);
+
+            if (chartInstance) {
+                chartInstance.destroy();
+            }
+
+            if (validGoals.length === 0) {
+                emptyChart.classList.remove('hidden');
+                return;
+            }
+            emptyChart.classList.add('hidden');
+
+            chartInstance = new Chart(ctx, {
+                type: 'doughnut',
+                data: {
+                    labels: validGoals.map(g => g.name),
+                    datasets: [{
+                        data: validGoals.map(g => g.current),
+                        backgroundColor: CHART_COLORS.slice(0, validGoals.length),
+                        borderWidth: 2,
+                        borderColor: isDark ? '#0f172a' : '#ffffff',
+                        hoverOffset: 6
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    cutout: '68%',
+                    plugins: {
+                        legend: {
+                            position: 'bottom',
+                            labels: {
+                                color: isDark ? '#cbd5e1' : '#334155',
+                                font: { family: 'Inter', size: 12 },
+                                boxWidth: 12,
+                                padding: 14
+                            }
+                        },
+                        tooltip: {
+                            callbacks: {
+                                label: function(context) {
+                                    const goal = validGoals[context.dataIndex];
+                                    return ` ${formatMoney(goal.current, goal.currency)}`;
+                                }
+                            }
+                        }
+                    }
+                }
+            });
+        }
+
+        // Фильтр и отрисовка истории транзакций
+        function renderTxFilterOptions() {
+            const select = document.getElementById('tx-filter-goal');
+            const currentVal = select.value;
+            select.innerHTML = '<option value="all">Все цели</option>' +
+                goals.map(g => `<option value="${g.id}">${escapeHtml(g.name)}</option>`).join('');
+            if ([...select.options].some(o => o.value === currentVal)) {
+                select.value = currentVal;
+            }
+        }
+
+        function renderTransactions() {
+            const filterGoal = document.getElementById('tx-filter-goal').value;
+            const tbody = document.getElementById('transactions-body');
+            const emptyTx = document.getElementById('empty-tx');
+
+            const filtered = filterGoal === 'all'
+                ? transactions
+                : transactions.filter(t => t.goalId === filterGoal);
+
+            const sorted = [...filtered].sort((a, b) => new Date(b.date) - new Date(a.date));
+
+            if (sorted.length === 0) {
+                tbody.innerHTML = '';
+                emptyTx.classList.remove('hidden');
+                return;
+            }
+
+            emptyTx.classList.add('hidden');
+            tbody.innerHTML = sorted.map(tx => {
+                const isDeposit = tx.type === 'deposit';
+                return `
+                <tr class="hover:bg-slate-50/70 dark:hover:bg-slate-800/30 transition">
+                    <td class="px-5 py-3.5 text-slate-500 dark:text-slate-400 whitespace-nowrap">${formatDate(tx.date)}</td>
+                    <td class="px-5 py-3.5 font-medium whitespace-nowrap">${escapeHtml(tx.goalName)}</td>
+                    <td class="px-5 py-3.5 text-slate-500 dark:text-slate-400">${escapeHtml(tx.comment || (isDeposit ? 'Пополнение' : 'Снятие'))}</td>
+                    <td class="px-5 py-3.5 text-right font-bold whitespace-nowrap ${isDeposit ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-500'}">
+                        ${isDeposit ? '+' : '−'}${formatMoney(tx.amount, tx.currency)}
+                    </td>
+                </tr>
+                `;
+            }).join('');
+        }
+
+        // Модальное окно цели
+        function openGoalModal(goalId = null) {
+            const modal = document.getElementById('goal-modal');
+            const title = document.getElementById('goal-modal-title');
+            document.getElementById('goal-form').reset();
+
+            if (goalId) {
+                const g = goals.find(item => item.id === goalId);
+                if (!g) return;
+                title.textContent = 'Редактировать цель';
+                document.getElementById('goal-id').value = g.id;
+                document.getElementById('goal-name').value = g.name;
+                document.getElementById('goal-target').value = g.target;
+                document.getElementById('goal-current').value = g.current;
+                document.getElementById('goal-currency').value = g.currency;
+                document.getElementById('goal-deadline').value = g.deadline;
+            } else {
+                title.textContent = 'Новая цель';
+                document.getElementById('goal-id').value = '';
+                const d = new Date();
+                d.setMonth(d.getMonth() + 3);
+                document.getElementById('goal-deadline').value = d.toISOString().split('T')[0];
+            }
+
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        }
+
+        function closeGoalModal() {
+            const modal = document.getElementById('goal-modal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        }
+
+        function handleGoalSubmit(e) {
+            e.preventDefault();
+            const id = document.getElementById('goal-id').value;
+            const name = document.getElementById('goal-name').value.trim();
+            const target = parseFloat(document.getElementById('goal-target').value);
+            const current = parseFloat(document.getElementById('goal-current').value) || 0;
+            const currency = document.getElementById('goal-currency').value;
+            const deadline = document.getElementById('goal-deadline').value;
+
+            if (id) {
+                const idx = goals.findIndex(g => g.id === id);
+                if (idx !== -1) {
+                    goals[idx] = { ...goals[idx], name, target, current, currency, deadline };
+                    showToast('Цель обновлена');
+                }
+            } else {
+                const newGoal = {
+                    id: 'goal-' + Date.now(),
+                    name,
+                    target,
+                    current,
+                    currency,
+                    deadline,
+                    createdAt: new Date().toISOString()
+                };
+                goals.push(newGoal);
+                if (current > 0) {
+                    transactions.push({
+                        id: 'tx-' + Date.now(),
+                        goalId: newGoal.id,
+                        goalName: newGoal.name,
+                        type: 'deposit',
+                        amount: current,
+                        currency: newGoal.currency,
+                        comment: 'Начальный баланс',
+                        date: new Date().toISOString()
+                    });
+                }
+                showToast('Новая цель создана!');
+            }
+
+            saveData();
+            closeGoalModal();
+            renderAll();
+        }
+
+        // Удаление цели
+        function promptDeleteGoal(goalId) {
+            const g = goals.find(item => item.id === goalId);
+            if (!g) return;
+            goalIdToDelete = goalId;
+            document.getElementById('delete-goal-name').textContent = `Удалить цель «${g.name}» и все её операции?`;
+            const modal = document.getElementById('delete-modal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        }
+
+        function closeDeleteModal() {
+            goalIdToDelete = null;
+            const modal = document.getElementById('delete-modal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        }
+
+        document.getElementById('confirm-delete-btn').addEventListener('click', () => {
+            if (!goalIdToDelete) return;
+            goals = goals.filter(g => g.id !== goalIdToDelete);
+            transactions = transactions.filter(t => t.goalId !== goalIdToDelete);
+            saveData();
+            closeDeleteModal();
+            renderAll();
+            showToast('Цель удалена');
+        });
+
+        // Модальное окно пополнения / снятия
+        function openTxModal(goalId, type = 'deposit') {
+            const g = goals.find(item => item.id === goalId);
+            if (!g) return;
+            document.getElementById('tx-form').reset();
+            document.getElementById('tx-goal-id').value = goalId;
+            document.getElementById('tx-goal-subtitle').textContent = `Цель: ${g.name} (Баланс: ${formatMoney(g.current, g.currency)})`;
+            setTxType(type);
+
+            const modal = document.getElementById('tx-modal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+            setTimeout(() => document.getElementById('tx-amount').focus(), 100);
+        }
+
+        function closeTxModal() {
+            const modal = document.getElementById('tx-modal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        }
+
+        function setTxType(type) {
+            document.getElementById('tx-type').value = type;
+            const btnDep = document.getElementById('btn-type-deposit');
+            const btnWit = document.getElementById('btn-type-withdraw');
+            const submitBtn = document.getElementById('tx-submit-btn');
+
+            if (type === 'deposit') {
+                btnDep.className = 'py-2 rounded-lg text-sm font-semibold transition bg-white dark:bg-slate-700 text-emerald-600 dark:text-emerald-400 shadow-sm';
+                btnWit.className = 'py-2 rounded-lg text-sm font-semibold transition text-slate-500 dark:text-slate-400';
+                submitBtn.className = 'px-5 py-2.5 rounded-xl text-sm font-semibold bg-emerald-500 hover:bg-emerald-600 text-white shadow-md transition';
+                submitBtn.textContent = 'Пополнить';
+            } else {
+                btnWit.className = 'py-2 rounded-lg text-sm font-semibold transition bg-white dark:bg-slate-700 text-rose-500 shadow-sm';
+                btnDep.className = 'py-2 rounded-lg text-sm font-semibold transition text-slate-500 dark:text-slate-400';
+                submitBtn.className = 'px-5 py-2.5 rounded-xl text-sm font-semibold bg-rose-500 hover:bg-rose-600 text-white shadow-md transition';
+                submitBtn.textContent = 'Снять';
+            }
+        }
+
+        function handleTxSubmit(e) {
+            e.preventDefault();
+            const goalId = document.getElementById('tx-goal-id').value;
+            const type = document.getElementById('tx-type').value;
+            const amount = parseFloat(document.getElementById('tx-amount').value);
+            const comment = document.getElementById('tx-comment').value.trim();
+
+            const goal = goals.find(g => g.id === goalId);
+            if (!goal || isNaN(amount) || amount <= 0) return;
+
+            if (type === 'deposit') {
+                goal.current += amount;
+            } else {
+                if (amount > goal.current) {
+                    showToast('Недостаточно средств на цели', true);
+                    return;
+                }
+                goal.current -= amount;
+            }
+
+            transactions.push({
+                id: 'tx-' + Date.now(),
+                goalId: goal.id,
+                goalName: goal.name,
+                type,
+                amount,
+                currency: goal.currency,
+                comment: comment || (type === 'deposit' ? 'Пополнение' : 'Снятие'),
+                date: new Date().toISOString()
+            });
+
+            saveData();
+            closeTxModal();
+            renderAll();
+            showToast(type === 'deposit' ? `Пополнено на ${formatMoney(amount, goal.currency)}` : `Снято ${formatMoney(amount, goal.currency)}`);
+        }
+
+        // Калькулятор накоплений
+        function setDefaultCalculatorDate() {
+            const d = new Date();
+            d.setMonth(d.getMonth() + 6);
+            document.getElementById('calc-date').value = d.toISOString().split('T')[0];
+        }
+
+        function calculateSavings() {
+            const target = parseFloat(document.getElementById('calc-target').value) || 0;
+            const current = parseFloat(document.getElementById('calc-current').value) || 0;
+            const dateStr = document.getElementById('calc-date').value;
+
+            const dailyEl = document.getElementById('calc-daily');
+            const weeklyEl = document.getElementById('calc-weekly');
+            const monthlyEl = document.getElementById('calc-monthly');
+
+            const remaining = target - current;
+            if (remaining <= 0) {
+                dailyEl.textContent = '0';
+                weeklyEl.textContent = '0';
+                monthlyEl.textContent = '0';
+                return;
+            }
+
+            const days = getDaysRemaining(dateStr);
+            if (!dateStr || days <= 0) {
+                dailyEl.textContent = '—';
+                weeklyEl.textContent = '—';
+                monthlyEl.textContent = '—';
+                return;
+            }
+
+            const perDay = remaining / days;
+            const perWeek = remaining / (days / 7);
+            const perMonth = remaining / (days / 30.44);
+
+            dailyEl.textContent = Math.ceil(perDay).toLocaleString('ru-RU');
+            weeklyEl.textContent = Math.ceil(Math.min(remaining, perWeek)).toLocaleString('ru-RU');
+            monthlyEl.textContent = Math.ceil(Math.min(remaining, perMonth)).toLocaleString('ru-RU');
+        }
+
+        // Экспорт в CSV
+        function exportToCSV() {
+            let csv = '\uFEFF'; // BOM для корректного отображения кириллицы в Excel
+            csv += 'Тип;Дата;Название / Цель;Сумма;Валюта;Целевая сумма / Комментарий\n';
+
+            goals.forEach(g => {
+                csv += `Цель;${formatDate(g.deadline)};"${g.name.replace(/"/g, '""')}";${g.current};${g.currency};Цель: ${g.target}\n`;
+            });
+
+            transactions.forEach(t => {
+                const sign = t.type === 'deposit' ? '+' : '-';
+                csv += `Операция;${formatDate(t.date)};"${t.goalName.replace(/"/g, '""')}";${sign}${t.amount};${t.currency};"${(t.comment || '').replace(/"/g, '""')}"\n`;
+            });
+
+            const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.setAttribute('href', url);
+            a.setAttribute('download', `savings_tracker_${new Date().toISOString().split('T')[0]}.csv`);
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+            showToast('CSV-файл успешно скачан');
+        }
+
+        // Показ всплывающего уведомления
+        let toastTimer;
+        function showToast(message, isError = false) {
+            const toast = document.getElementById('toast');
+            const msg = document.getElementById('toast-message');
+            const icon = document.getElementById('toast-icon');
+
+            msg.textContent = message;
+            icon.className = isError
+                ? 'fa-solid fa-circle-exclamation text-rose-400 text-lg'
+                : 'fa-solid fa-circle-check text-emerald-400 dark:text-emerald-600 text-lg';
+
+            toast.classList.remove('translate-y-20', 'opacity-0');
+            clearTimeout(toastTimer);
+            toastTimer = setTimeout(() => {
+                toast.classList.add('translate-y-20', 'opacity-0');
+            }, 3000);
+        }
+
+        // Экранирование HTML для безопасности
+        function escapeHtml(text) {
+            const div = document.createElement('div');
+            div.textContent = text;
+            return div.innerHTML;
+        }
+
+        // Запуск при загрузке страницы
+        window.onload = init;
+    </script>
+</body>
+</html>
